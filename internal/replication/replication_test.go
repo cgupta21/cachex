@@ -373,14 +373,16 @@ func makeSelfSignedTLS(t *testing.T) (srvCfg, cliCfg *tls.Config) {
 	if !pool.AppendCertsFromPEM(certPEM) {
 		t.Fatal("failed to add cert to pool")
 	}
-	return &tls.Config{
+	srv := &tls.Config{
 		MinVersion:   tls.VersionTLS12,
 		Certificates: []tls.Certificate{pair},
-	}, &tls.Config{
+	}
+	cli := &tls.Config{
 		MinVersion: tls.VersionTLS12,
 		RootCAs:    pool,
 		ServerName: "127.0.0.1",
 	}
+	return srv, cli
 }
 
 func TestAuthenticatedTLSReplication(t *testing.T) {

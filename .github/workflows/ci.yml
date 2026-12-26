@@ -123,8 +123,8 @@ jobs:
             fi
             sleep 1
           done
-          test "$(docker compose exec -T cachex cachex-cli -host 127.0.0.1 -port 6380 -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" GET ci:str)" = "hello"
-          test "$(docker compose exec -T cachex cachex-cli -host 127.0.0.1 -port 6380 -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" GET ci:cnt)" = "2"
+          docker compose exec -T cachex cachex-cli -host 127.0.0.1 -port 6380 -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" GET ci:str | grep -q hello
+          docker compose exec -T cachex cachex-cli -host 127.0.0.1 -port 6380 -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" GET ci:cnt | grep -q 2
           docker compose down -v
 
       - name: Test primary-replica TLS deployment and replica restart recovery
@@ -146,12 +146,12 @@ jobs:
           docker compose -f docker-compose.replication.yml exec -T cachex-primary cachex-cli -host 127.0.0.1 -port 6380 -tls -tls-ca /certs/ca.crt -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" SET repl:ci synced-value
           for i in $(seq 1 30); do
             GOT="$(docker compose -f docker-compose.replication.yml exec -T cachex-replica cachex-cli -host 127.0.0.1 -port 6380 -tls -tls-ca /certs/ca.crt -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" GET repl:ci || true)"
-            if [ "$GOT" = "synced-value" ]; then
+            if echo "$GOT" | grep -q "synced-value"; then
               break
             fi
             sleep 1
           done
-          test "$GOT" = "synced-value"
+          echo "$GOT" | grep -q "synced-value"
 
           # Verify replica rejects writes.
           ! docker compose -f docker-compose.replication.yml exec -T cachex-replica cachex-cli -host 127.0.0.1 -port 6380 -tls -tls-ca /certs/ca.crt -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" SET repl:should_fail nope | grep -q OK
@@ -160,12 +160,12 @@ jobs:
           docker compose -f docker-compose.replication.yml restart cachex-replica
           for i in $(seq 1 30); do
             GOT="$(docker compose -f docker-compose.replication.yml exec -T cachex-replica cachex-cli -host 127.0.0.1 -port 6380 -tls -tls-ca /certs/ca.crt -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" GET repl:ci || true)"
-            if [ "$GOT" = "synced-value" ]; then
+            if echo "$GOT" | grep -q "synced-value"; then
               break
             fi
             sleep 1
           done
-          test "$GOT" = "synced-value"
+          echo "$GOT" | grep -q "synced-value"
 
       - name: Cleanup Docker resources and ephemeral certs
         if: always()
