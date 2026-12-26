@@ -1,0 +1,168 @@
+name: CACHEX CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Check formatting
+        shell: bash
+        run: test -z "$(gofmt -l .)"
+      - name: Vet
+        run: go vet ./...
+      - name: Test with race detector and coverage
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -count=1 -cover ./...
+      - name: Build all binaries
+        run: go build ./...
+
+  frontend:
+    name: Frontend & Playwright E2E
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Build E2E server binary
+        working-directory: .
+        run: go build -o bin/cachex-server-e2e ./cmd/cachex-server
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx playwright test
+
+  docker-and-interop:
+    name: Docker, Persistence Recovery & redis-cli Interop
+    runs-on: ubuntu-latest
+    env:
+      CACHEX_AUTH_ADMIN_PASSWORD: "ci-ephemeral-strong-password-12345"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t cachex:ci .
+
+      - name: Validate Compose configurations
+        run: |
+          docker compose config -q
+          docker compose -f docker-compose.replication.yml config -q
+
+      - name: Test standalone persistence across restart and redis-cli interop
+        run: |
+          docker compose up -d
+          for i in $(seq 1 30); do
+            if docker compose exec -T cachex cachex-cli -host 127.0.0.1 -port 6380 -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" PING | grep -q PONG; then
+              break
+            fi
+            sleep 1
+          done
+
+          # Verify redis-cli interoperability for supported RESP2 subset.
+          docker run --rm --network host redis:7-alpine sh -c '
+            set -e
+            R="redis-cli -h 127.0.0.1 -p 6380 --user admin -a $0 --no-auth-warning"
+            test "$($R PING)" = "PONG"
+            test "$($R SET ci:str hello)" = "OK"
+            test "$($R GET ci:str)" = "hello"
+            test "$($R INCR ci:cnt)" = "1"
+            test "$($R INCR ci:cnt)" = "2"
+            test "$($R RPUSH ci:list a b)" = "2"
+            test "$($R HSET ci:hash f1 v1)" = "1"
+            test "$($R HGET ci:hash f1)" = "v1"
+            test "$($R SADD ci:set x)" = "1"
+            test "$($R SCARD ci:set)" = "1"
+            test "$($R ZADD ci:zset 1.5 m1)" = "1"
+            test "$($R ZCARD ci:zset)" = "1"
+            $R SAVE
+          ' "$CACHEX_AUTH_ADMIN_PASSWORD"
+
+          # Restart container and confirm persisted keys survive.
+          docker compose restart cachex
+          for i in $(seq 1 30); do
+            if docker compose exec -T cachex cachex-cli -host 127.0.0.1 -port 6380 -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" PING | grep -q PONG; then
+              break
+            fi
+            sleep 1
+          done
+          test "$(docker compose exec -T cachex cachex-cli -host 127.0.0.1 -port 6380 -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" GET ci:str)" = "hello"
+          test "$(docker compose exec -T cachex cachex-cli -host 127.0.0.1 -port 6380 -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" GET ci:cnt)" = "2"
+          docker compose down -v
+
+      - name: Test primary-replica TLS deployment and replica restart recovery
+        run: |
+          mkdir -p certs
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout certs/ca.key -out certs/ca.crt -days 1 -subj "/CN=cachex-ci-ca"
+          openssl req -newkey rsa:2048 -nodes -keyout certs/server.key -out certs/server.csr -subj "/CN=cachex-primary"
+          printf "subjectAltName=DNS:cachex-primary,DNS:cachex-replica,IP:127.0.0.1\n" > certs/ext.cnf
+          openssl x509 -req -in certs/server.csr -CA certs/ca.crt -CAkey certs/ca.key -CAcreateserial -out certs/server.crt -days 1 -extfile certs/ext.cnf
+
+          docker compose -f docker-compose.replication.yml up -d
+          for i in $(seq 1 30); do
+            if docker compose -f docker-compose.replication.yml exec -T cachex-primary cachex-cli -host 127.0.0.1 -port 6380 -tls -tls-ca /certs/ca.crt -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" PING | grep -q PONG; then
+              break
+            fi
+            sleep 1
+          done
+
+          docker compose -f docker-compose.replication.yml exec -T cachex-primary cachex-cli -host 127.0.0.1 -port 6380 -tls -tls-ca /certs/ca.crt -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" SET repl:ci synced-value
+          for i in $(seq 1 30); do
+            GOT="$(docker compose -f docker-compose.replication.yml exec -T cachex-replica cachex-cli -host 127.0.0.1 -port 6380 -tls -tls-ca /certs/ca.crt -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" GET repl:ci || true)"
+            if [ "$GOT" = "synced-value" ]; then
+              break
+            fi
+            sleep 1
+          done
+          test "$GOT" = "synced-value"
+
+          # Verify replica rejects writes.
+          ! docker compose -f docker-compose.replication.yml exec -T cachex-replica cachex-cli -host 127.0.0.1 -port 6380 -tls -tls-ca /certs/ca.crt -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" SET repl:should_fail nope | grep -q OK
+
+          # Restart replica and verify replicated state persists.
+          docker compose -f docker-compose.replication.yml restart cachex-replica
+          for i in $(seq 1 30); do
+            GOT="$(docker compose -f docker-compose.replication.yml exec -T cachex-replica cachex-cli -host 127.0.0.1 -port 6380 -tls -tls-ca /certs/ca.crt -user admin -password "$CACHEX_AUTH_ADMIN_PASSWORD" GET repl:ci || true)"
+            if [ "$GOT" = "synced-value" ]; then
+              break
+            fi
+            sleep 1
+          done
+          test "$GOT" = "synced-value"
+
+      - name: Cleanup Docker resources and ephemeral certs
+        if: always()
+        run: |
+          docker compose down -v || true
+          docker compose -f docker-compose.replication.yml down -v || true
+          rm -rf certs

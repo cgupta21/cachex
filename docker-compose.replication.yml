@@ -1,0 +1,63 @@
+services:
+  cachex-primary:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cachex-primary
+    restart: unless-stopped
+    environment:
+      CACHEX_HOST: "0.0.0.0"
+      CACHEX_PORT: "6380"
+      CACHEX_REPL_ROLE: "primary"
+      CACHEX_DATA_DIR: "/data"
+      CACHEX_AOF_ENABLED: "true"
+      CACHEX_AOF_FSYNC: "everysec"
+      CACHEX_SNAPSHOT_ENABLED: "true"
+      CACHEX_TLS_ENABLED: "true"
+      CACHEX_TLS_CERT_FILE: "/certs/server.crt"
+      CACHEX_TLS_KEY_FILE: "/certs/server.key"
+      CACHEX_AUTH_ADMIN_PASSWORD: "${CACHEX_AUTH_ADMIN_PASSWORD:?set CACHEX_AUTH_ADMIN_PASSWORD}"
+    volumes:
+      - primary-data:/data
+      - ./certs:/certs:ro
+    ports:
+      - "127.0.0.1:6380:6380"
+    security_opt:
+      - no-new-privileges:true
+
+  cachex-replica:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cachex-replica
+    restart: unless-stopped
+    depends_on:
+      - cachex-primary
+    environment:
+      CACHEX_HOST: "0.0.0.0"
+      CACHEX_PORT: "6380"
+      CACHEX_REPL_ROLE: "replica"
+      CACHEX_REPL_PRIMARY_ADDR: "cachex-primary:6380"
+      CACHEX_REPL_AUTH_USERNAME: "admin"
+      CACHEX_REPL_AUTH_PASSWORD: "${CACHEX_AUTH_ADMIN_PASSWORD:?set CACHEX_AUTH_ADMIN_PASSWORD}"
+      CACHEX_REPL_TLS_ENABLED: "true"
+      CACHEX_REPL_TLS_CA_FILE: "/certs/ca.crt"
+      CACHEX_DATA_DIR: "/data"
+      CACHEX_AOF_ENABLED: "true"
+      CACHEX_AOF_FSYNC: "everysec"
+      CACHEX_SNAPSHOT_ENABLED: "true"
+      CACHEX_TLS_ENABLED: "true"
+      CACHEX_TLS_CERT_FILE: "/certs/server.crt"
+      CACHEX_TLS_KEY_FILE: "/certs/server.key"
+      CACHEX_AUTH_ADMIN_PASSWORD: "${CACHEX_AUTH_ADMIN_PASSWORD:?set CACHEX_AUTH_ADMIN_PASSWORD}"
+    volumes:
+      - replica-data:/data
+      - ./certs:/certs:ro
+    ports:
+      - "127.0.0.1:6382:6380"
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  primary-data:
+  replica-data:

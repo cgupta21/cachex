@@ -1,0 +1,49 @@
+# Binaries and build outputs
+bin/
+dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test artifacts
+*.test
+*.out
+coverage.txt
+coverage.html
+
+# Go workspace
+go.work
+go.work.sum
+
+# Local data and persistence snapshots
+data/
+*.aof
+*.snap
+*.rdb
+*.dump
+*.tmp.*
+*.log
+
+# Secrets, local env, and TLS material
+.env
+.env.*
+certs/
+*.key
+*.pem
+*.crt
+
+# IDE / OS metadata
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Frontend build & dependencies
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+web/e2e-data/
+*.tsbuildinfo

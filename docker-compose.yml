@@ -1,0 +1,38 @@
+services:
+  cachex:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cachex-standalone
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6380:6380"
+      - "127.0.0.1:6381:6381"
+    environment:
+      CACHEX_HOST: "127.0.0.1"
+      CACHEX_PORT: "6380"
+      CACHEX_DATA_DIR: "/data"
+      CACHEX_AOF_ENABLED: "true"
+      CACHEX_AOF_FSYNC: "everysec"
+      CACHEX_SNAPSHOT_ENABLED: "true"
+      CACHEX_MGMT_ENABLED: "true"
+      CACHEX_MGMT_HOST: "127.0.0.1"
+      CACHEX_MGMT_PORT: "6381"
+      # Set strong credentials via .env or secret injection before use:
+      CACHEX_AUTH_ADMIN_PASSWORD: "${CACHEX_AUTH_ADMIN_PASSWORD:?set CACHEX_AUTH_ADMIN_PASSWORD}"
+    volumes:
+      - cachex-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "/usr/local/bin/cachex-cli -host 127.0.0.1 -port 6380 -user admin -password \"$CACHEX_AUTH_ADMIN_PASSWORD\" PING | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  cachex-data:

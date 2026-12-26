@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+:root {
+  --cx-canvas: #0C1013;
+  --cx-surface: #151C22;
+  --cx-surface-elevated: #1A232B;
+  --cx-border: #24303A;
+  --cx-accent: #46E6B0;
+  --cx-accent-dim: rgba(70, 230, 176, 0.14);
+  --cx-text: #E9EDF0;
+  --cx-text-muted: #8FA0AE;
+  --cx-warning: #F2B84B;
+  --cx-danger: #EF5E66;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--cx-canvas);
+  color: var(--cx-text);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+}
+
+.font-mono-data {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@keyframes memory-pulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scaleY(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.08);
+  }
+}
+
+.memory-pulse-bar {
+  animation: memory-pulse 1.4s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memory-pulse-bar {
+    animation: none;
+    opacity: 1;
+  }
+}
