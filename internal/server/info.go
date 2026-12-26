@@ -28,8 +28,8 @@ func (s *TCPServer) buildInfo(section string) string {
 		if uptime < 0 {
 			uptime = 0
 		}
-		fmt.Fprintf(&sb, "cachex_version:0.11.0\r\n")
-		fmt.Fprintf(&sb, "phase:11\r\n")
+		fmt.Fprintf(&sb, "cachex_version:1.0.0\r\n")
+		fmt.Fprintf(&sb, "phase:13\r\n")
 		fmt.Fprintf(&sb, "go_version:%s\r\n", runtime.Version())
 		fmt.Fprintf(&sb, "os:%s\r\n", runtime.GOOS)
 		fmt.Fprintf(&sb, "arch:%s\r\n", runtime.GOARCH)

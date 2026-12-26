@@ -1,4 +1,4 @@
-# CACHEX
+# CACHEX v1.0.0
 
 CACHEX is a Redis-inspired, in-memory key-value database built from scratch in **Go** (standard library only, zero external Go dependencies) with a React/TypeScript administration dashboard (`web/`).
 
@@ -85,6 +85,7 @@ npx playwright test
 CACHEX_AUTH_ADMIN_PASSWORD='ChangeMe-Strong-Passphrase!' docker compose up --build -d
 
 # Primary + TLS Read-Only Replica (requires ./certs/{ca.crt,server.crt,server.key})
+# Ensure production private keys remain mode 0600 owned by the container cachex user (never world-readable 0644).
 CACHEX_AUTH_ADMIN_PASSWORD='ChangeMe-Strong-Passphrase!' docker compose -f docker-compose.replication.yml up --build -d
 ```
 
@@ -96,12 +97,15 @@ go run ./benchmarks -clients=4 -requests=4000 -payload=64 -pipeline=1 -workload=
 
 ## Key Documentation
 
+- [Changelog](CHANGELOG.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Management HTTP API](docs/MANAGEMENT-API.md)
 - [Security Threat Model](docs/SECURITY-THREAT-MODEL.md)
 - [Phase 10 Performance Report](docs/PHASE-10-REPORT.md)
 - [Phase 11 Replication Report](docs/PHASE-11-REPORT.md)
 - [Phase 12 Final Audit Report](docs/PHASE-12-FINAL-REPORT.md)
+- [Phase 12C GitHub CI Report](docs/PHASE-12C-REPORT.md)
+- [Phase 13 Release Report](docs/PHASE-13-RELEASE-REPORT.md)
 
 ## Known Limitations
 
