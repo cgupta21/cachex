@@ -134,6 +134,7 @@ jobs:
           openssl req -newkey rsa:2048 -nodes -keyout certs/server.key -out certs/server.csr -subj "/CN=cachex-primary"
           printf "subjectAltName=DNS:cachex-primary,DNS:cachex-replica,IP:127.0.0.1\n" > certs/ext.cnf
           openssl x509 -req -in certs/server.csr -CA certs/ca.crt -CAkey certs/ca.key -CAcreateserial -out certs/server.crt -days 1 -extfile certs/ext.cnf
+          chmod 644 certs/ca.crt certs/server.crt certs/server.key
 
           docker compose -f docker-compose.replication.yml up -d
           for i in $(seq 1 30); do
