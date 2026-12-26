@@ -22,10 +22,17 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
       - name: Check formatting
         shell: bash
-        run: test -z "$(gofmt -l .)"
+        run: |
+          out="$(gofmt -l cmd internal tests benchmarks)"
+          if [ -n "$out" ]; then
+            echo "Unformatted files:"
+            echo "$out"
+            gofmt -d $out
+            exit 1
+          fi
       - name: Vet
         run: go vet ./...
       - name: Test with race detector and coverage
@@ -46,7 +53,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -89,8 +96,8 @@ jobs:
             sleep 1
           done
 
-          # Verify redis-cli interoperability for supported RESP2 subset.
-          docker run --rm --network host redis:7-alpine sh -c '
+          # Verify redis-cli interoperability for supported RESP2 subset inside container loopback netns.
+          docker run --rm --network container:cachex-standalone redis:7-alpine sh -c '
             set -e
             R="redis-cli -h 127.0.0.1 -p 6380 --user admin -a $0 --no-auth-warning"
             test "$($R PING)" = "PONG"

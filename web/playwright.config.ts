@@ -18,8 +18,9 @@ const webkitExe = findExe([
   path.join(localAppData, 'ms-playwright', 'webkit-2388', 'Playwright.exe'),
 ])
 
+const serverBin = process.platform === 'win32' ? 'cachex-server-e2e.exe' : 'cachex-server-e2e'
 const serverExe = path.resolve(
-  process.env.CACHEX_E2E_SERVER ?? path.join(process.cwd(), '..', 'bin', 'cachex-server-e2e.exe'),
+  process.env.CACHEX_E2E_SERVER ?? path.join(process.cwd(), '..', 'bin', serverBin),
 )
 const dataDir = path.resolve(process.cwd(), 'e2e-data')
 
