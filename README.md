@@ -1,6 +1,56 @@
 # CACHEX v1.0.0
 
+[![CI](https://github.com/cgupta21/cachex/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cgupta21/cachex/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/cgupta21/cachex?color=46E6B0)](https://github.com/cgupta21/cachex/releases/tag/v1.0.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 CACHEX is a Redis-inspired, in-memory key-value database built from scratch in **Go** (standard library only, zero external Go dependencies) with a React/TypeScript administration dashboard (`web/`).
+
+<p align="center">
+  <img src="docs/screenshots/desktop-overview.png" alt="CACHEX Database Control Room Dashboard Overview" width="100%">
+</p>
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    TCP["TCP / TLS Clients<br/>(cachex-cli, redis-cli)"]
+    Browser["Admin Browser"]
+  end
+
+  subgraph Server["cachex-server (Go stdlib)"]
+    RESP["RESP2 Parser / Encoder<br/>(internal/protocol)"]
+    AUTH["AUTH / PBKDF2 / RBAC<br/>Rate Limiter & TLS<br/>(internal/security)"]
+    ENG["Command Engine & TX<br/>(internal/engine, server)"]
+    STORE["MemoryStore<br/>Strings, Lists, Hashes,<br/>Sets, ZSets (internal/storage)"]
+    EXP["Min-Heap Expiration<br/>(internal/expiration)"]
+    EVICT["8 Eviction Policies<br/>(internal/eviction)"]
+    PERSIST["CXSNAP & CXAOF<br/>CRC32C Persistence<br/>(internal/persistence)"]
+    REPL["Primary-Replica Sync<br/>Backlog & Resync<br/>(internal/replication)"]
+    MGMT["Loopback HTTP API & SSE<br/>(internal/mgmt :6381)"]
+    UI["React Dashboard<br/>(web/dist)"]
+  end
+
+  TCP --> RESP --> AUTH --> ENG --> STORE
+  EXP --> STORE
+  EVICT --> STORE
+  STORE --> PERSIST
+  STORE --> REPL
+  REPL -->|"AUTH + TLS stream"| Replica["Read-Only Replica"]
+  Browser --> UI --> MGMT --> ENG
+  MGMT --> STORE
+  MGMT --> PERSIST
+  MGMT --> REPL
+```
+
+## Real-World Use Cases
+
+- **Low-latency application caching:** Sub-millisecond key-value lookups with configurable TTLs and 8 eviction policies (`allkeys-lru`, `allkeys-lfu`, `volatile-ttl`, etc.).
+- **Session & rate-limit stores:** Atomic `INCR`/`DECR`, `SET EX/PX/NX/XX`, and `MULTI`/`EXEC`/`WATCH` transactions.
+- **Real-time event fan-out:** Binary-safe Pub/Sub channels and pattern subscriptions with bounded subscriber queues.
+- **Leaderboards & queues:** Indexed skip-list Sorted Sets (`ZADD`/`ZRANGE`/`ZRANK`) and doubly-linked Lists (`LPUSH`/`RPUSH`/`LPOP`/`RPOP`).
+- **Self-hosted observability:** Same-origin React **Database Control Room** dashboard exposing live SSE telemetry, key exploration across all 5 data types, latency percentiles, persistence status, and replication lag.
 
 ## Features (Phases 01–12)
 
@@ -107,8 +157,13 @@ go run ./benchmarks -clients=4 -requests=4000 -payload=64 -pipeline=1 -workload=
 - [Phase 12C GitHub CI Report](docs/PHASE-12C-REPORT.md)
 - [Phase 13 Release Report](docs/PHASE-13-RELEASE-REPORT.md)
 
-## Known Limitations
+## Known Limitations & Compatibility
 
-- Replication is **asynchronous**: acknowledged writes on a primary can be lost if the primary fails permanently before streaming to replicas; replicas may serve stale reads up to `repl_lag`.
-- Automatic failover, Raft/consensus election, and sharded clustering are intentionally out of scope.
-- On Windows, `time.Now()` exhibits ~500 µs coarse timer resolution for sub-millisecond single-operation latencies.
+- **Partial Redis compatibility:** CACHEX implements a focused RESP2 command subset (57+ core, collection, expiration, persistence, transaction, Pub/Sub, security, `INFO`, and replication commands). It does not aim for 100% Redis feature parity (e.g., no RESP3, Lua scripting, Streams, or HyperLogLog).
+- **Asynchronous replication:** Writes are acknowledged locally on the primary before streaming to replicas. Permanent primary failure before delivery can lose acknowledged writes, and replicas may serve stale reads up to `repl_lag`.
+- **Distributed scope:** Automatic failover, Raft/consensus election, and sharded clustering are intentionally out of scope.
+- **Windows timer granularity:** On Windows, `time.Now()` exhibits ~500 µs coarse timer resolution for sub-millisecond single-operation latencies.
+
+## License
+
+Licensed under the [MIT License](LICENSE) — Copyright (c) 2026 Chandan Kumar Gupta. Third-party frontend dependencies retain their respective licenses as declared in `web/package-lock.json`.
